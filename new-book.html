@@ -1801,35 +1801,53 @@ if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude
     if (press.armed) say('Refresh canceled');
     press=null;
   }
-  function onText(x,y) {
-    const pos=document.caretPositionFromPoint?.(x,y);
-    const caret=pos?null:document.caretRangeFromPoint?.(x,y);
-    const node=pos?.offsetNode||caret?.startContainer, n=pos?.offset??caret?.startOffset;
-    if (node?.nodeType!==3) return false;
-    const r=document.createRange();r.setStart(node,Math.max(0,n-1));r.setEnd(node,Math.min(n+1,node.length));
-    return [...r.getClientRects()].some(b=>x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom);
-  }
-  document.addEventListener('pointerdown',e=>{
-    cancel();
-    if (e.pointerType!=='touch'||!e.isPrimary||e.clientX<24||innerWidth-e.clientX<24||
-      e.target.closest('button,a,input,textarea,select,label,summary,dialog,[role=button],[role=tab],[contenteditable],img,canvas,video,iframe,[draggable=true]')||
-      !getSelection().isCollapsed||onText(e.clientX,e.clientY)) return;
-    press={id:e.pointerId,x:e.clientX,y:e.clientY};
-    press.timer=setTimeout(()=>{press.armed=true;say('Release to refresh',true);},1000);
-  },{capture:true,passive:true});
-  document.addEventListener('pointermove',e=>{if(press?.id===e.pointerId&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>12)cancel();},{capture:true,passive:true});
-  document.addEventListener('pointerup',e=>{
-    if(press?.id!==e.pointerId)return;
-    const ready=press.armed&&Math.hypot(e.clientX-press.x,e.clientY-press.y)<=12;
-    clearTimeout(press.timer);press=null;if(!ready)return;
+  function showIndicator(){say('Release to refresh',true);}
+  function clearIndicator(){if(toast)toast.hidden=true;}
+  function reloadFromPull(){
     if(dirty()){say('Unsaved edits. Page kept open.');return;}
     try {
       sessionStorage.setItem(key,JSON.stringify({url:location.href,y:scrollY,open:[...document.querySelectorAll('details')].map(d=>d.open)}));
     } catch {say('Could not keep your place. Page kept open.');return;}
     location.reload();
-  },true);
-  for(const type of ['pointercancel','pagehide','blur'])window.addEventListener(type,cancel,true);
-  document.addEventListener('contextmenu',e=>{if(press)e.preventDefault();});
+  }
+  // Track a downward pull only when the gesture begins at the scroll boundary.
+  document.documentElement.style.overscrollBehaviorY = 'none';
+  let pull = null;
+  function endPull() {
+    if (pull?.armed) clearIndicator();
+    pull = null;
+  }
+  document.addEventListener('touchstart', event => {
+    endPull();
+    if (event.touches.length !== 1 || scrollY > 1 || !getSelection().isCollapsed) return;
+    const t = event.touches[0];
+    if (t.clientX < 24 || t.clientX > innerWidth - 24 ||
+        event.target.closest('input,textarea,select,button,a,summary,[role=button],[contenteditable=true],dialog,[draggable=true],canvas,iframe')) return;
+    for (let el = event.target; el && el !== document.documentElement; el = el.parentElement) {
+      if (el.scrollTop > 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return;
+    }
+    pull = {x:t.clientX,y:t.clientY,active:false,armed:false};
+  },{passive:true});
+  document.addEventListener('touchmove', event => {
+    if (!pull || event.touches.length !== 1) return endPull();
+    const t = event.touches[0], dy = t.clientY - pull.y, dx = Math.abs(t.clientX - pull.x);
+    if (!pull.active && Math.max(dx, Math.abs(dy)) < 5) return;
+    if (dy <= 0 || dx > dy || scrollY > 1 || !event.cancelable) return endPull();
+    event.preventDefault();
+    pull.active = true;
+    if ((dy >= 70) !== pull.armed) {
+      pull.armed = dy >= 70;
+      if (pull.armed) showIndicator(); else clearIndicator();
+    }
+  },{passive:false});
+  document.addEventListener('touchend',event=>{
+    const t=event.changedTouches[0];
+    const ready=pull?.armed && t && t.clientY-pull.y>=70 && !event.touches.length;
+    endPull();
+    if (ready) reloadFromPull();
+  },{passive:true});
+  document.addEventListener('touchcancel',endPull);
+  window.addEventListener('pagehide',endPull);
   try {
     const saved=JSON.parse(sessionStorage.getItem(key));sessionStorage.removeItem(key);
     if(saved?.url===location.href&&performance.getEntriesByType('navigation')[0]?.type==='reload'){
