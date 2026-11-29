@@ -1,0 +1,146 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AK004 · Workshop</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f1e6;color:#243b31;margin:0;font:16px/1.55 system-ui}main{max-width:620px;margin:auto;padding:20px 16px 88px}header{display:flex;align-items:center;justify-content:space-between;border-bottom:3px double #a69577;padding-bottom:12px}a{color:#365745}header b,small{font-size:12px;letter-spacing:.05em}h1,h2{font-family:Georgia,serif;margin:.35em 0}h1{font-size:31px}h2{font-size:23px}article,details,form{background:#fffbf2;border:1px solid #c6b89c;border-radius:10px;padding:15px;margin:12px 0}button,summary,input{font:inherit}button{padding:6px 11px;border:1px solid #9c9078;border-radius:6px;background:#f6efdf;color:#253e32;margin:4px 3px 4px 0;font-size:14px}button.primary{background:#315944;color:white}button:disabled{opacity:.5}label{display:block}input{max-width:100%}input:not([type=file]){width:100%;padding:6px}p{margin:.5em 0}article.chapter p{font:21px/1.5 Georgia,serif}mark{display:block;background:#dbe6d4;color:#234a36;border-left:4px solid #386347;padding:6px 9px}small{color:#675b49}#msg{font-size:14px;color:#503e29}summary{cursor:pointer}[hidden]{display:none!important}
+</style><main><header><a href="./">‹ Gate</a><b>SHARED WORKSHOP</b></header><h1>AK004 book table</h1><small id="status">Chapter preview</small>
+<article class="chapter"><small>CHAPTER PREVIEW · SAMPLE</small><h2>The cracked water jar</h2><p>The child knelt beside the jar.</p><p><mark id="line">A bead of red wax clung to the broken rim.</mark></p><p>He turned it toward the light.</p></article>
+<p id="msg" role="status"></p>
+<section id="controls" hidden><button class="primary" id="send"></button><button id="hold"></button><p id="sources"></p></section>
+<details id="compare"><summary>Compare revised HTML</summary><p>Download this chapter, edit the highlighted sentence in the HTML, then choose the revised file.</p><button id="download">Download chapter HTML</button><label>Revised chapter HTML<input type="file" id="file" accept=".htm,.html,text/html"></label><div id="diff" hidden><small>ON THE TABLE</small><p id="before"></p><small>REVISED WORDING</small><p id="after"></p><button id="apply">Use revised wording</button></div><p id="history"></p></details></main>
+<script>
+const $=id=>document.getElementById(id), original=$('line').textContent, gate='Claude', endpoint='https://jrpchxdaylhdkkxbtump.supabase.co', key='sb_publishable_Vrsk6OMwltLHU-EE0Te6rQ_7IDES5zL';
+let row,candidate,base,busy=false;
+const roomPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+let room=location.hash.slice(1);
+if(!roomPattern.test(room)){try{room=localStorage.getItem('ak004.guest.room')}catch{}}
+if(!roomPattern.test(room))room=crypto.randomUUID();
+try{localStorage.setItem('ak004.guest.room',room)}catch{}
+history.replaceState(null,'',location.pathname+location.search+'#'+room);
+async function action(name,expected=null,wording=null){
+ const response=await fetch(endpoint+'/rest/v1/rpc/ak004_guest_action',{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify({room,action:name,expected,wording})});
+ if(!response.ok)throw Error('Could not complete that action. Refresh the table and try again.');
+ row=await response.json();
+}
+async function read(){await action('read')}
+function draw(){
+ $('controls').hidden=false;
+ $('line').textContent=row?.passage||original;$('status').textContent=row?'Version '+row.revision+' · '+(row.held?'On hold':'Open for discussion'):'Sample chapter · '+gate+' Gate';
+ $('send').textContent='Send red wax from '+gate;$('send').disabled=!!row?.[gate.toLowerCase()]||!!row?.held;
+ $('sources').textContent=row?'Sent from '+['GPT','Claude'].filter(k=>row[k.toLowerCase()]).join(' and '):'';
+ $('hold').textContent=row?.held?'Reopen':'Hold';$('hold').disabled=!row;
+ $('apply').disabled=!row||row.held||base!==row.revision||candidate===row.passage;
+ $('history').textContent=row?.previous?'Previous wording · '+row.previous:'';
+}
+async function run(fn){if(busy)return;busy=true;try{$('msg').textContent='';await fn()}catch(e){$('msg').textContent=e.message}finally{busy=false;draw()}}
+async function update(fields){await action(fields.passage?'revise':fields.held?'hold':'reopen',row.revision,fields.passage||null)}
+$('send').onclick=()=>run(()=>action(gate.toLowerCase()));
+$('hold').onclick=()=>run(()=>update({held:!row.held}));
+$('download').onclick=()=>{const doc=document.implementation.createHTMLDocument('AK004 · The cracked water jar');doc.documentElement.dataset.book='AK004';const chapter=$('line').closest('article').cloneNode(true);chapter.id='cracked-water-jar';chapter.querySelector('mark').id='red-wax';doc.body.append(chapter);const url=URL.createObjectURL(new Blob(['<!doctype html>'+doc.documentElement.outerHTML],{type:'text/html'}));const a=document.createElement('a');a.href=url;a.download='AK004_Red_Wax.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+$('file').onchange=()=>run(async()=>{candidate=null;$('diff').hidden=true;const f=$('file').files[0];if(!f)return;if(f.size>2500000)throw Error('Choose the exported AK004 chapter HTML.');const doc=new DOMParser().parseFromString(await f.text(),'text/html');const parts=doc.querySelectorAll('#cracked-water-jar #red-wax');if(doc.documentElement.dataset.book!=='AK004'||parts.length!==1)throw Error('This file does not identify the AK004 red wax passage.');candidate=parts[0].textContent.trim();if(!candidate||candidate.length>8000)throw Error('The revised passage must contain 1 to 8000 characters.');base=row?.revision;$('before').textContent=row?.passage||original;$('after').textContent=candidate;$('diff').hidden=false});
+$('apply').onclick=()=>run(async()=>{if(row.held||base!==row.revision)return;await update({previous:row.passage,passage:candidate});$('diff').hidden=true;$('file').value=''});
+document.addEventListener('uni023:check',e=>{if(busy||(!$('diff').hidden && candidate!==row?.passage))e.preventDefault();});
+window.addEventListener('focus',()=>{run(read)});draw();run(read);
+</script><script id="uni023-navigation">
+(() => {
+  const key = 'uni023.readingPlace';
+  let press, toast, hideTimer;
+  const changed = new Map();
+  const fieldValue = el => el.isContentEditable ? el.innerHTML : /checkbox|radio/.test(el.type) ? el.checked : el.value;
+  const fields = 'input,textarea,select,[contenteditable="true"]';
+  function remember(e) {
+    if (e.target.matches(fields) && !changed.has(e.target)) changed.set(e.target, fieldValue(e.target));
+  }
+  for (const type of ['focusin','beforeinput','pointerdown']) document.addEventListener(type,remember,true);
+  document.addEventListener('input',e=>{
+    if (e.target.matches(fields) && !changed.has(e.target)) changed.set(e.target,Symbol());
+  },true);
+  function dirty() {
+    const check = new Event('uni023:check',{cancelable:true});
+    if (!document.dispatchEvent(check)) return true;
+    for (const [el,value] of changed) {
+      if (!el.isConnected) {changed.delete(el);continue;}
+      if (fieldValue(el)!==value) return true;
+    }
+    return false;
+  }
+  function say(text, armed=false) {
+    clearTimeout(hideTimer);
+    if (!toast) {
+      toast=document.createElement('div');
+      toast.setAttribute('role','status');
+      toast.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2147483647;text-align:center;background:#30584b;color:white;padding:12px 18px;border-radius:12px;pointer-events:none;font:600 14px system-ui;white-space:nowrap';
+      document.body.append(toast);
+    }
+    toast.hidden=false;toast.replaceChildren();
+    if (armed) {const arrow=document.createElement('div');arrow.textContent='↻';arrow.style.fontSize='36px';toast.append(arrow);}
+    toast.append(text);
+    if (!armed) hideTimer=setTimeout(()=>toast.hidden=true,1800);
+  }
+  function cancel() {
+    if (!press) return;
+    clearTimeout(press.timer);
+    if (press.armed) say('Refresh canceled');
+    press=null;
+  }
+  function showIndicator(){say('Release to refresh',true);}
+  function clearIndicator(){if(toast)toast.hidden=true;}
+  function reloadFromPull(){
+    if(dirty()){say('Unsaved edits. Page kept open.');return;}
+    try {
+      sessionStorage.setItem(key,JSON.stringify({url:location.href,y:scrollY,open:[...document.querySelectorAll('details')].map(d=>d.open)}));
+    } catch {say('Could not keep your place. Page kept open.');return;}
+    location.reload();
+  }
+  // Track a downward pull only when the gesture begins at the scroll boundary.
+  document.documentElement.style.overscrollBehaviorY = 'none';
+  let pull = null;
+  function endPull() {
+    if (pull?.armed) clearIndicator();
+    pull = null;
+  }
+  document.addEventListener('touchstart', event => {
+    endPull();
+    if (event.touches.length !== 1 || scrollY > 1 || !getSelection().isCollapsed) return;
+    const t = event.touches[0];
+    if (t.clientX < 24 || t.clientX > innerWidth - 24 ||
+        event.target.closest('input,textarea,select,button,a,summary,[role=button],[contenteditable=true],dialog,[draggable=true],canvas,iframe')) return;
+    for (let el = event.target; el && el !== document.documentElement; el = el.parentElement) {
+      if (el.scrollTop > 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return;
+    }
+    pull = {x:t.clientX,y:t.clientY,active:false,armed:false};
+  },{passive:true});
+  document.addEventListener('touchmove', event => {
+    if (!pull || event.touches.length !== 1) return endPull();
+    const t = event.touches[0], dy = t.clientY - pull.y, dx = Math.abs(t.clientX - pull.x);
+    if (!pull.active && Math.max(dx, Math.abs(dy)) < 5) return;
+    if (dy <= 0 || dx > dy || scrollY > 1 || !event.cancelable) return endPull();
+    event.preventDefault();
+    pull.active = true;
+    if ((dy >= 70) !== pull.armed) {
+      pull.armed = dy >= 70;
+      if (pull.armed) showIndicator(); else clearIndicator();
+    }
+  },{passive:false});
+  document.addEventListener('touchend',event=>{
+    const t=event.changedTouches[0];
+    const ready=pull?.armed && t && t.clientY-pull.y>=70 && !event.touches.length;
+    endPull();
+    if (ready) reloadFromPull();
+  },{passive:true});
+  document.addEventListener('touchcancel',endPull);
+  window.addEventListener('pagehide',endPull);
+  try {
+    const saved=JSON.parse(sessionStorage.getItem(key));sessionStorage.removeItem(key);
+    if(saved?.url===location.href&&performance.getEntriesByType('navigation')[0]?.type==='reload'){
+      const start=()=>{
+        let active=true;
+        const place=()=>{if(!active)return;document.querySelectorAll('details').forEach((d,i)=>{if(i<saved.open.length)d.open=saved.open[i];});scrollTo({top:saved.y,behavior:'instant'});};
+        const observer=new ResizeObserver(place);
+        const stop=()=>{active=false;observer.disconnect();for(const t of ['pointerdown','wheel','keydown'])window.removeEventListener(t,stop,true);};
+        observer.observe(document.body);for(const t of ['pointerdown','wheel','keydown'])window.addEventListener(t,stop,true);
+        requestAnimationFrame(place);setTimeout(stop,2500);
+      };
+      if(document.readyState==='complete')start();else window.addEventListener('load',start,{once:true});
+    }
+  }catch {}
+})();
+</script></html>
