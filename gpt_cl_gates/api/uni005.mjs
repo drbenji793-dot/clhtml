@@ -8,7 +8,7 @@ export default async function status(req, res) {
   const vercel = env.VERCEL === '1' ? 'connected' : 'unknown';
   const url = env.SUPABASE_URL;
   const key = env.SUPABASE_PUBLISHABLE_KEY;
-  let supabase = 'unknown';
+  let supabase = !url && !key ? 'not_applicable' : 'unknown';
   if (url && key) {
     try {
       const response = await fetch(new URL('/auth/v1/health', url), {
