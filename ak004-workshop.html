@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AK004 · Workshop</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f1e6;color:#243b31;margin:0;font:16px/1.55 system-ui}main{max-width:620px;margin:auto;padding:20px 16px 88px}header{display:flex;align-items:center;justify-content:space-between;border-bottom:3px double #a69577;padding-bottom:12px}a{color:#365745}header b,small{font-size:12px;letter-spacing:.05em}h1,h2{font-family:Georgia,serif;margin:.35em 0}h1{font-size:31px}h2{font-size:23px}article,details,form{background:#fffbf2;border:1px solid #c6b89c;border-radius:10px;padding:15px;margin:12px 0}button,summary,input{font:inherit}button{padding:6px 11px;border:1px solid #9c9078;border-radius:6px;background:#f6efdf;color:#253e32;margin:4px 3px 4px 0;font-size:14px}button.primary{background:#315944;color:white}button:disabled{opacity:.5}label{display:block}input{max-width:100%}input:not([type=file]){width:100%;padding:6px}p{margin:.5em 0}article.chapter p{font:21px/1.5 Georgia,serif}mark{display:block;background:#dbe6d4;color:#234a36;border-left:4px solid #386347;padding:6px 9px}small{color:#675b49}#msg{font-size:14px;color:#503e29}summary{cursor:pointer}[hidden]{display:none!important}
+</style><main><header><a href="./">‹ Gate</a><b>SHARED WORKSHOP</b></header><h1>AK004 book table</h1><small id="status">Chapter preview</small>
+<article class="chapter"><small>CHAPTER PREVIEW · SAMPLE</small><h2>The cracked water jar</h2><p>The child knelt beside the jar.</p><p><mark id="line">A bead of red wax clung to the broken rim.</mark></p><p>He turned it toward the light.</p></article>
+<p id="msg" role="status"></p><form id="login" hidden><b>Open your shared table</b><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Password<input id="pass" type="password" autocomplete="current-password" required></label><button>Sign in</button></form>
+<section id="controls" hidden><button class="primary" id="send"></button><button id="hold"></button><p id="sources"></p></section>
+<details id="compare"><summary>Compare revised HTML</summary><p>Download this chapter, edit the highlighted sentence in the HTML, then choose the revised file.</p><button id="download">Download chapter HTML</button><label>Revised chapter HTML<input type="file" id="file" accept=".htm,.html,text/html"></label><div id="diff" hidden><small>ON THE TABLE</small><p id="before"></p><small>REVISED WORDING</small><p id="after"></p><button id="apply">Use revised wording</button></div><p id="history"></p></details></main>
+<script>
+const $=id=>document.getElementById(id), original=$('line').textContent, gate='Claude', endpoint='https://jrpchxdaylhdkkxbtump.supabase.co', key='sb_publishable_Vrsk6OMwltLHU-EE0Te6rQ_7IDES5zL';
+let session, row, candidate,base,busy=false;
+try{session=JSON.parse(sessionStorage.getItem('writingWorkshop.session'))}catch{}
+async function api(path,options={}){
+ const response=await fetch(endpoint+path,{...options,headers:{apikey:key,Authorization:'Bearer '+(session?.access_token||key),'Content-Type':'application/json',Prefer:'return=representation,resolution=ignore-duplicates'}});
+ if(response.status===401){session=null;sessionStorage.removeItem('writingWorkshop.session');throw Error('Sign in to reopen your table.')}
+ if(!response.ok)throw Error('Could not save or load the table. Try again.');
+ return response.status===204?null:response.json()
+}
+const route='/rest/v1/ak004_wax_workshop';
+async function read(){row=(await api(route+'?select=*'))[0];}
+function draw(){
+ $('login').hidden=!!session;$('controls').hidden=!session;
+ $('line').textContent=row?.passage||original;$('status').textContent=row?'Version '+row.revision+' · '+(row.held?'On hold':'Open for discussion'):'Sample chapter · '+gate+' Gate';
+ $('send').textContent='Send red wax from '+gate;$('send').disabled=!!row?.[gate.toLowerCase()]||!!row?.held;
+ $('sources').textContent=row?'Sent from '+['GPT','Claude'].filter(k=>row[k.toLowerCase()]).join(' and '):'';
+ $('hold').textContent=row?.held?'Reopen':'Hold';$('hold').disabled=!row;
+ $('apply').disabled=!row||row.held||base!==row.revision||candidate===row.passage;
+ $('history').textContent=row?.previous?'Previous wording · '+row.previous:'';
+}
+async function run(fn){if(busy)return;busy=true;try{$('msg').textContent='';await fn()}catch(e){$('msg').textContent=e.message}finally{busy=false;draw()}}
+async function update(fields){const changed=await api(route+'?owner_id=eq.'+encodeURIComponent(row.owner_id)+'&revision=eq.'+row.revision,{method:'PATCH',body:JSON.stringify({...fields,revision:row.revision+1})});await read();if(!changed.length)throw Error('The other gate updated this table. Review it again.')}
+$('login').onsubmit=e=>{e.preventDefault();run(async()=>{const s=await api('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email:$('email').value,password:$('pass').value})});session={access_token:s.access_token,user:{id:s.user.id}};sessionStorage.setItem('writingWorkshop.session',JSON.stringify(session));$('pass').value='';await read()})};
+$('send').onclick=()=>run(async()=>{const field=gate.toLowerCase();if(!row){await api(route+'?on_conflict=owner_id',{method:'POST',body:JSON.stringify({[field]:true})});await read()}if(!row[field]&&!row.held)await update({[field]:true})});
+$('hold').onclick=()=>run(()=>update({held:!row.held}));
+$('download').onclick=()=>{const doc=document.implementation.createHTMLDocument('AK004 · The cracked water jar');doc.documentElement.dataset.book='AK004';const chapter=$('line').closest('article').cloneNode(true);chapter.id='cracked-water-jar';chapter.querySelector('mark').id='red-wax';doc.body.append(chapter);const url=URL.createObjectURL(new Blob(['<!doctype html>'+doc.documentElement.outerHTML],{type:'text/html'}));const a=document.createElement('a');a.href=url;a.download='AK004_Red_Wax.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+$('file').onchange=()=>run(async()=>{candidate=null;$('diff').hidden=true;const f=$('file').files[0];if(!f)return;if(f.size>2500000)throw Error('Choose the exported AK004 chapter HTML.');const doc=new DOMParser().parseFromString(await f.text(),'text/html');const parts=doc.querySelectorAll('#cracked-water-jar #red-wax');if(doc.documentElement.dataset.book!=='AK004'||parts.length!==1)throw Error('This file does not identify the AK004 red wax passage.');candidate=parts[0].textContent.trim();if(!candidate||candidate.length>8000)throw Error('The revised passage must contain 1 to 8000 characters.');base=row?.revision;$('before').textContent=row?.passage||original;$('after').textContent=candidate;$('diff').hidden=false});
+$('apply').onclick=()=>run(async()=>{if(row.held||base!==row.revision)return;await update({previous:row.passage,passage:candidate});$('diff').hidden=true;$('file').value=''});
+window.addEventListener('focus',()=>{if(session)run(read)});draw();if(session)run(read);
+</script></html>
